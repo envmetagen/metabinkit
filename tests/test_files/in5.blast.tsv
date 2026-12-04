@@ -1,0 +1,9 @@
+taxids	qseqid	pident	qcovs	saccver	staxid	ssciname	old_taxids	K	P	C	O	F	G	S
+55837	q_normal	99.500	100	MH349358.1	55837	Unio pictorum	55837	Eukaryota	Mollusca	Bivalvia	Unionida	Unionidae	Unio	Unio pictorum
+9598	q_pred_xm	100.000	100	XM_000001.1	9598	Pan troglodytes	9598	Eukaryota	Chordata	Mammalia	Primates	Hominidae	Pan	Pan troglodytes
+9606	q_pred_xr	99.000	100	XR_000002.1	9606	Homo sapiens	9606	Eukaryota	Chordata	Mammalia	Primates	Hominidae	Homo	Homo sapiens
+10090	q_pred_xp	99.000	100	XP_000003.1	10090	Mus musculus	10090	Eukaryota	Chordata	Mammalia	Rodentia	Muridae	Mus	Mus musculus
+9598	q_mixed	100.000	100	XM_000004.1	9598	Pan troglodytes	9598	Eukaryota	Chordata	Mammalia	Primates	Hominidae	Pan	Pan troglodytes
+148819	q_mixed	99.000	100	AF305058.1	148819	Scapharca broughtonii	148819	Eukaryota	Mollusca	Bivalvia	Arcoida	Arcidae	Scapharca	Scapharca broughtonii
+55837	q_lca	99.000	100	MH349358.1	55837	Unio pictorum	55837	Eukaryota	Mollusca	Bivalvia	Unionida	Unionidae	Unio	Unio pictorum
+1433001	q_lca	99.000	100	MH349359.1	1433001	Anodonta exulcerata	1433001	Eukaryota	Mollusca	Bivalvia	Unionida	Unionidae	Anodonta	Anodonta exulcerata

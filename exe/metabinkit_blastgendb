@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =========================================================
-# Copyright 2020
+# Copyright 2020-2026
 #
 #
 # This is free software: you can redistribute it and/or modify
@@ -164,7 +164,7 @@ $CMD -in $infasta -dbtype nucl -out $outfile -taxid_map $taxid_mapfile -parse_se
 db_folder=$PATH2SCRIPT/../db
 
 if [ ! -e $db_folder ]; then
-    echo "Error: $dn_folder not found"
+    echo "Error: $db_folder not found"
     exit 1
 fi
 

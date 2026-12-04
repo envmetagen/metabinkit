@@ -3,7 +3,7 @@ From: ubuntu:26.04
 
 %labels
     Maintainer nuno.fonseca at gmail.com
-    Version 0.2.3
+    Version 0.2.4
     Description metabinkit: taxonomic binning of metagenomic/metabarcoding alignments
 
 %files

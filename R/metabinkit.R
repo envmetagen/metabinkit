@@ -18,7 +18,7 @@
 #
 # =========================================================
 
-metabinkit.version <- "0.2.3"
+metabinkit.version <- "0.2.4"
 
 ## Ensure that we are using a recent version of R
 ##

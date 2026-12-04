@@ -1,5 +1,5 @@
 IMAGE_NAME            ?= metabinkit
-VERSION               ?= 0.2.3
+VERSION               ?= 0.2.4
 IMAGE_TAG             ?= $(VERSION)
 DEV_BRANCH            ?= devel
 DOCKER                ?= $(shell command -v docker 2>/dev/null || command -v podman 2>/dev/null || echo docker)

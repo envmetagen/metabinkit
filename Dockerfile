@@ -1,7 +1,7 @@
 FROM fedora:42
 
 LABEL maintainer="nuno.fonseca at gmail.com" \
-      version="0.2.3" \
+      version="0.2.4" \
       description="metabinkit: taxonomic binning of metagenomic/metabarcoding alignments"
 
 RUN dnf update -y && \

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #######################################################################
-# Copyright 2020
+# Copyright 2020-2026
 #
 # This is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -21,7 +21,7 @@ PATH2SCRIPT=$(dirname "${BASH_SOURCE[0]}" )
 
 
 ## taxonkit ok?
-command -v taxonkit  >/dev/null 2>&1 || { echo "ERROR: $cmd  does not seem to be installed.  Aborting." >&2; exit 1; }
+command -v taxonkit  >/dev/null 2>&1 || { echo "ERROR: taxonkit does not seem to be installed.  Aborting." >&2; exit 1; }
 
 if [ "$DEBUG_MODE-" == "1-" ] ; then
     set -x
@@ -66,12 +66,23 @@ rm -f $OFILE $OFILE.tmp ${OFILE}_i_*
 # split the file into batches of 250
 split -l 400 $IFILE ${OFILE}_i_
 
-touch $OFILE.tmp
-ls -1 ${OFILE}_i_* | while read f; do
-    LIST=$(cat $f|tr "\n" ","|sed "s/,$//")
-    echo taxonkit list  --ids $LIST $EXTRA --indent ''
-    taxonkit list  --ids $LIST $EXTRA --indent ''  >>  $OFILE.tmp
+touch "$OFILE.tmp"
+for f in "${OFILE}"_i_*; do
+    LIST=$(tr "\n" "," < "$f" | sed "s/,$//")
+    echo "taxonkit list --ids $LIST $EXTRA --indent ''"
+    taxonkit list --ids "$LIST" $EXTRA --indent '' < /dev/null | sed '/^$/d' >> "$OFILE.tmp"
 done
-mv $OFILE.tmp $OFILE
-rm -f ${OFILE}_i_*
+# Also include obsolete taxids from merged.dmp that were merged into any listed child taxid,
+# so blacklisting still catches older BLAST tables containing pre-merge taxids.
+MERGED_DMP=""
+if [ -n "$PATH2DB" ] && [ -f "$PATH2DB/merged.dmp" ]; then
+    MERGED_DMP="$PATH2DB/merged.dmp"
+elif [ -f "$HOME/.taxonkit/merged.dmp" ]; then
+    MERGED_DMP="$HOME/.taxonkit/merged.dmp"
+fi
+if [ -n "$MERGED_DMP" ]; then
+    awk 'NR==FNR { seen[$1]=1; next } { old=$1; new=$3; if (new in seen && !(old in seen)) print old }' "$OFILE.tmp" "$MERGED_DMP" >> "$OFILE.tmp"
+fi
+mv "$OFILE.tmp" "$OFILE"
+rm -f "${OFILE}"_i_*
 exit 0

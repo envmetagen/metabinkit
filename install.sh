@@ -25,13 +25,16 @@ INSTALL_DIR=/opt/
 
 ALL_TOOLS="taxonkit blast metabinkit R_packages taxonomy_db"
 
-SYSTEM_DEPENCIES="R bash"
+SYSTEM_DEPS="R bash tar"
 
-blast_VERSION=2.10.1
-blast_URL=ftp://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/${blast_VERSION}/ncbi-blast-${blast_VERSION}+-x64-linux.tar.gz
+blast_VERSION=${blast_VERSION:-2.17.0}
+blast_URL=https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/${blast_VERSION}/ncbi-blast-${blast_VERSION}+-x64-linux.tar.gz
 
-TAXONKIT_VERSION=0.6.0
+TAXONKIT_VERSION=${TAXONKIT_VERSION:-0.20.0}
 TAXONKIT_URL=https://github.com/shenwei356/taxonkit/releases/download/v${TAXONKIT_VERSION}/taxonkit_linux_amd64.tar.gz
+
+TAXONOMY_DB_URL=https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz
+BLAST_TAXDB_URL=https://ftp.ncbi.nlm.nih.gov/blast/db/taxdb.tar.gz
 
 ###########################################
 #
@@ -39,134 +42,148 @@ function pinfo {
     echo "[INFO] $*"
 }
 
+function download_file {
+    local url=$1
+    local dest=$2
+    if command -v curl > /dev/null 2>&1; then
+        curl -fSL --retry 3 -o "$dest" "$url"
+    elif command -v wget > /dev/null 2>&1; then
+        wget -c "$url" -O "$dest"
+    else
+        pinfo "ERROR: neither curl nor wget found!"
+        exit 1
+    fi
+}
+
 ###########################################
 # 
 
 function check_system_deps {
     local bin
+    local PATH2BIN
     pinfo "Checking dependencies..."
     local MISSING=0
     for bin in $SYSTEM_DEPS; do
-        local PATH2BIN=`which $bin 2> /dev/null`
-        if [ "$PATH2BIN-" == "-" ]; then
+        if ! PATH2BIN=$(command -v "$bin" 2> /dev/null); then
             pinfo " $bin not found!"
-            #
             MISSING=1
         else
             pinfo " $bin found: $PATH2BIN"
         fi
     done
+    if command -v curl > /dev/null 2>&1; then
+        pinfo " curl found: $(command -v curl)"
+    elif command -v wget > /dev/null 2>&1; then
+        pinfo " wget found: $(command -v wget)"
+    else
+        pinfo " curl/wget not found!"
+        MISSING=1
+    fi
     pinfo "Checking dependencies...done."
-    if [ $MISSING == 1 ]; then
+    if [ "$MISSING" -eq 1 ]; then
         pinfo "ERROR: Unable to proceed"
         exit 1
     fi
-
 }
-
-check_system_deps
 
 ###########################################
 
 function install_taxonkit {
-    pinfo "Installing taxonkit.."
-    rm -f tmp.tar.gz
-    wget -c  $TAXONKIT_URL -O tmp.tar.gz
-    tar xzvf tmp.tar.gz
-    mkdir -p $INSTALL_DIR/bin
+    pinfo "Installing taxonkit ${TAXONKIT_VERSION}..."
+    pushd "$TMP_DIR" > /dev/null
+    rm -f taxonkit.tar.gz taxonkit
+    download_file "$TAXONKIT_URL" taxonkit.tar.gz
+    tar xzvf taxonkit.tar.gz
+    mkdir -p "$INSTALL_DIR/bin"
     chmod +x taxonkit
-    mv taxonkit $INSTALL_DIR/bin
-    rm -f tmp.tar.gz
-    pinfo "Installing taxonkit..done."
+    mv taxonkit "$INSTALL_DIR/bin/"
+    rm -f taxonkit.tar.gz
+    popd > /dev/null
+    pinfo "Installing taxonkit...done."
 }
 
 function install_taxonomy_db {
     pinfo "Installing taxonomy database..."
+    pushd "$TMP_DIR" > /dev/null
     rm -f taxdump.tar.gz
-    wget ftp://ftp.ncbi.nih.gov/pub/taxonomy/taxdump.tar.gz
-    mkdir -p $INSTALL_DIR/db
-    tar xzvf taxdump.tar.gz -C $INSTALL_DIR/db
-    echo Downloaded `date` > $INSTALL_DIR/db/taxonomy.info
+    download_file "$TAXONOMY_DB_URL" taxdump.tar.gz
+    mkdir -p "$INSTALL_DIR/db"
+    tar xzvf taxdump.tar.gz -C "$INSTALL_DIR/db"
+    echo "Downloaded $(date)" > "$INSTALL_DIR/db/taxonomy.info"
     rm -f taxdump.tar.gz
-    pinfo "Installing taxonomy database...done"
+    popd > /dev/null
+    pinfo "Installing taxonomy database...done."
 }
 
 function install_blast {
-	pinfo "Installing blast to $BLAST_IDIR..."
-	pushd $TMP_DIR
-	rm -f tmp.tar.gz
-	set +e
-	if [ ! -e $BLAST_IDIR/bin ]; then
-	    mkdir -p $BLAST_IDIR/bin
-	fi
-	if [ ! -e $BLAST_IDIR/db ]; then
-	    mkdir -p $BLAST_IDIR/db
-	fi
-	set -e
-	wget -c $blast_URL -O tmp.tar.gz
-	tar zxvpf tmp.tar.gz
-	rm -f tmp.tar.gz
-	cp ncbi-blast-${blast_VERSION}+/bin/* $BLAST_IDIR/bin
-	## taxonomy
-	wget -c ftp://ftp.ncbi.nlm.nih.gov/blast/db/taxdb.tar.gz
-	mv taxdb.tar.gz $BLAST_IDIR/db
-	pushd $BLAST_IDIR/db
-	tar xzvf taxdb.tar.gz
-	rm -f taxdb.tar.gz
-	popd
-	popd
-	##      
-	pinfo "Installing blast...done."
+    pinfo "Installing blast ${blast_VERSION} to $BLAST_IDIR..."
+    pushd "$TMP_DIR" > /dev/null
+    rm -f blast.tar.gz
+    mkdir -p "$BLAST_IDIR/bin" "$BLAST_IDIR/db"
+    download_file "$blast_URL" blast.tar.gz
+    tar zxvpf blast.tar.gz
+    rm -f blast.tar.gz
+    cp "ncbi-blast-${blast_VERSION}+/bin/"* "$BLAST_IDIR/bin/"
+    ## taxonomy
+    rm -f taxdb.tar.gz
+    download_file "$BLAST_TAXDB_URL" taxdb.tar.gz
+    tar xzvf taxdb.tar.gz -C "$BLAST_IDIR/db"
+    rm -f taxdb.tar.gz
+    popd > /dev/null
+    pinfo "Installing blast...done."
 }
 
 
 function install_R_packages {
     pinfo "Installing R packages to $INSTALL_DIR/Rlibs ..."
-    mkdir -p $INSTALL_DIR/Rlibs
-    R_LIBS_USER=$INSTALL_DIR/Rlibs R --vanilla <<EOF
-repo<-"http://www.stats.bris.ac.uk/R/"
+    mkdir -p "$INSTALL_DIR/Rlibs"
+    R_LIBS_USER="$INSTALL_DIR/Rlibs" R --vanilla <<'EOF'
+repo <- "https://cloud.r-project.org"
 
 ########################
 # Check if version is ok
 version <- getRversion()
-currentVersion <- sprintf("%d.%d", version\$major, version\$minor)
-message("R version:",version)
-usebiocmanager<-TRUE
-if ( version\$major < 3 || (version\$major==3 && version\$minor<5) ) {
-  cat("ERROR: R version should be 3.5 or above\n")
-  q(status=1)
+message("R version: ", version)
+if (version < "3.6.0") {
+  cat("ERROR: R version should be 3.6.0 or above\n")
+  q(status = 1)
 }
 
 ########################
 # Where to install the packages
-assign(".lib.loc",.libPaths()[1],envir=environment(.libPaths))
-
-message("Using library: ", .libPaths()[1])
-##print(.libPaths())
-
-message("_____________________________________________________")
-
-if (version\$major > 3 || (version\$major == 3 && version\$minor>5)) {
-   if (!requireNamespace("BiocManager", quietly = TRUE))
-       install.packages("BiocManager",repo=repo)
-   BiocManager::install()
-} else {
-   usebiocmanager<-FALSE
-   source("http://bioconductor.org/biocLite.R")
-} 
-
-message("_____________________________________________________")
-
-message("Installing packages")
-packages2install<-c("Matrix","data.table","optparse","stringr")
-
-for (p in packages2install ) {
-  message("PACKAGE:",p,"\n")
-  if ( usebiocmanager ) BiocManager::install(p,ask=FALSE)
-  else  biocLite(p,ask=FALSE)
+lib_dir <- Sys.getenv("R_LIBS_USER")
+if (!nzchar(lib_dir) || !dir.exists(lib_dir)) {
+  cat("ERROR: R_LIBS_USER directory does not exist: ", lib_dir, "\n")
+  q(status = 1)
 }
 
+message("Using library: ", lib_dir)
+message("_____________________________________________________")
 
+packages2install <- c("data.table", "optparse", "stringr")
+missing_pkgs <- packages2install[!vapply(
+  packages2install,
+  function(p) requireNamespace(p, lib.loc = lib_dir, quietly = TRUE),
+  logical(1)
+)]
+
+if (length(missing_pkgs) > 0) {
+  message("Installing CRAN packages: ", paste(missing_pkgs, collapse = ", "))
+  install.packages(missing_pkgs, lib = lib_dir, repos = repo)
+} else {
+  message("All required R packages are already installed in ", lib_dir)
+}
+
+still_missing <- packages2install[!vapply(
+  packages2install,
+  function(p) requireNamespace(p, lib.loc = lib_dir, quietly = TRUE),
+  logical(1)
+)]
+
+if (length(still_missing) > 0) {
+  cat("ERROR: Failed to install R packages: ", paste(still_missing, collapse = ", "), "\n")
+  q(status = 1)
+}
 EOF
 
     pinfo "Installing R packages to $INSTALL_DIR/Rlibs ...done."
@@ -175,21 +192,18 @@ EOF
 
 function create_metabinkit_env {
     pinfo "Creating $INSTALL_DIR/metabinkit_env.sh..."
-    cat <<EOF  > $INSTALL_DIR/metabinkit_env.sh
-export PATH=$BLAST_IDIR/bin:\$PATH
-export PATH=$INSTALL_DIR/python/bin/:$INSTALL_DIR/bin:$INSTALL_DIR/exe:\$PATH
-export LD_LIBRARY_PATH=$INSTALL_DIR/lib:\$LD_LIBRARY_PATH
-export R_LIBS_USER=$INSTALL_DIR/Rlibs:$R_LIBS_USER
-export BLASTDB=$BLAST_IDIR/db
+    cat <<EOF > "$INSTALL_DIR/metabinkit_env.sh"
+export PATH="$BLAST_IDIR/bin:\$PATH"
+export PATH="$INSTALL_DIR/python/bin:$INSTALL_DIR/bin:$INSTALL_DIR/exe:\$PATH"
+export LD_LIBRARY_PATH="$INSTALL_DIR/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+export R_LIBS_USER="$INSTALL_DIR/Rlibs\${R_LIBS_USER:+:\$R_LIBS_USER}"
+export BLASTDB="$BLAST_IDIR/db"
 EOF
 
-cat <<EOF 
+    cat <<EOF
 You may want to consider adding the following line to your .bash_profile file.
 
-source $INSTALL_DIR/metabinkit_env.sh
-
-
-
+source "$INSTALL_DIR/metabinkit_env.sh"
 
 EOF
     pinfo "Creating $INSTALL_DIR/metabinkit_env.sh...done."
@@ -197,17 +211,19 @@ EOF
 
 function install_metabinkit {
     pinfo "Installing metabinkit..."
-    cp -vrua R exe $INSTALL_DIR
+    cp -pR R exe "$INSTALL_DIR/"
     create_metabinkit_env
-    pinfo "Installing metabinkit...done."    
+    pinfo "Installing metabinkit...done."
 }
 
 function usage {
-    echo "Usage: install.sh [-i toplevel_folder_to_install_mbk -x soft name -h -H]
+    echo "Usage: install.sh [-i toplevel_folder_to_install_mbk -x soft_name -C -T -h -H]
 Options:
-  -C     - Conda installation mode
-  -T     - skip installation of taxonkit
-  -h     - print this help information"
+  -i dir  - target installation directory (default: /opt/)
+  -x name - install only one component ($ALL_TOOLS)
+  -C      - Conda installation mode (skip taxonkit, R_packages, blast)
+  -T      - skip installation of taxonkit
+  -h      - print this help information"
 }
 
 ## by default install all software
@@ -219,35 +235,35 @@ SKIP_blast=0
 SKIP_taxonomy_db=0
 CONDA_INSTALL=0
 
-while getopts "i:x:CThH"  Option
+while getopts "i:x:CThH" Option
 do
     case $Option in
-	i ) INSTALL_DIR=$OPTARG;;
-	x ) MODE=$OPTARG;;
-	T ) SKIP_taxonkit=1;;
-	C ) CONDA_INSTALL=1;;
-	h ) usage; exit;;
-	H ) usage; exit;;
-	* ) usage; exit 1;;
+        i ) INSTALL_DIR=$OPTARG;;
+        x ) MODE=$OPTARG;;
+        T ) SKIP_taxonkit=1;;
+        C ) CONDA_INSTALL=1;;
+        h ) usage; exit 0;;
+        H ) usage; exit 0;;
+        * ) usage; exit 1;;
     esac
 done
 
-if [ ! -e  $INSTALL_DIR ]; then
+check_system_deps
+
+if [ ! -e "$INSTALL_DIR" ]; then
     echo "Creating $INSTALL_DIR..."
-    mkdir -p $INSTALL_DIR
+    mkdir -p "$INSTALL_DIR"
     echo "Creating $INSTALL_DIR...done."
 fi
 
-if [ "x`uname`" == "xLinux" ] ; then
-    ## readlink does not work in MacOS
-    ## 
-    INSTALL_DIR=$(readlink -f $INSTALL_DIR)
+if [ "x$(uname)" == "xLinux" ]; then
+    ## readlink -f does not work in older macOS
+    INSTALL_DIR=$(readlink -f "$INSTALL_DIR")
 fi
 
 TMP_DIR=$(mktemp -d)
-mkdir -p $TMP_DIR
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-#BLAST_IDIR=$INSTALL_DIR/blast/${blast_VERSION}
 BLAST_IDIR=$INSTALL_DIR
 
 if [ "$CONDA_INSTALL-" == "1-" ]; then
@@ -258,18 +274,29 @@ fi
 
 if [ "$MODE-" == "all-" ]; then
     for t in $ALL_TOOLS; do
-	varn="SKIP_$t"
-	case ${!varn} in
-	    1 ) echo "skipping installation of $t ";;
-	    * ) install_$t
-	esac
+        varn="SKIP_$t"
+        case ${!varn} in
+            1 ) echo "skipping installation of $t";;
+            * ) "install_$t";;
+        esac
     done
 else
-    install_$MODE
+    VALID_MODE=0
+    for t in $ALL_TOOLS; do
+        if [ "$MODE" == "$t" ]; then
+            VALID_MODE=1
+            break
+        fi
+    done
+    if [ "$VALID_MODE" -eq 0 ]; then
+        echo "ERROR: unknown component '$MODE'. Expected one of: $ALL_TOOLS" >&2
+        usage
+        exit 1
+    fi
+    "install_$MODE"
 fi
 
-
 echo "---------------------------------------------------"
-echo "metabinkit and dependecies installed on $INSTALL_DIR"
+echo "metabinkit and dependencies installed on $INSTALL_DIR"
 echo "All done."
 exit 0

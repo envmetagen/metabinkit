@@ -1,16 +1,42 @@
-FROM fedora:31
+FROM fedora:42
 
-LABEL maintainer="nuno.fonseca at gmail.com"
+LABEL maintainer="nuno.fonseca at gmail.com" \
+      version="0.2.3" \
+      description="metabinkit: taxonomic binning of metagenomic/metabarcoding alignments"
 
-RUN dnf update -y && dnf install -y bzip2-devel  bzip2 zlib-devel git gcc wget R curl tar  && dnf clean all
-ADD exe ./exe/
-ADD R ./R/
-ADD tests ./tests/
+RUN dnf update -y && \
+    dnf install -y \
+        R \
+        R-core-devel \
+        gcc \
+        gcc-c++ \
+        make \
+        bzip2 \
+        bzip2-devel \
+        zlib-devel \
+        libicu-devel \
+        curl \
+        tar \
+        gzip \
+        which \
+        findutils \
+        diffutils \
+        gawk && \
+    dnf clean all
+
+WORKDIR /src/metabinkit
+COPY exe ./exe/
+COPY R ./R/
 COPY install.sh .
-RUN echo '#!/usr/bin/env bash' > /usr/bin/metabinkit_env
-RUN echo 'source /opt/metabinkit_env.sh' >> /usr/bin/metabinkit_env
-RUN echo 'bash' >> /usr/bin/metabinkit_env
-RUN chmod u+x /usr/bin/metabinkit_env
-RUN chmod a+x install.sh
-RUN ./install.sh -i /opt && rm -rf tests
-ENTRYPOINT ["/usr/bin/metabinkit_env"]
+
+RUN chmod a+x install.sh && \
+    ./install.sh -i /opt && \
+    rm -rf /src/metabinkit
+
+ENV PATH="/opt/bin:/opt/exe:${PATH}" \
+    LD_LIBRARY_PATH="/opt/lib" \
+    R_LIBS_USER="/opt/Rlibs" \
+    BLASTDB="/opt/db"
+
+WORKDIR /work
+CMD ["bash"]

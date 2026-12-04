@@ -1,5 +1,5 @@
 # =========================================================
-# Copyright 2020
+# Copyright 2020-2026
 #
 #
 # This is free software: you can redistribute it and/or modify
@@ -581,10 +581,29 @@ add.lineage.df<-function(dframe,taxDir,taxCol="taxids") {
     taxids_fileOut <- tempfile(pattern = "taxids_", tmpdir = tempdir(), fileext = ".out.txt")
     write.table(unique(dframe[,taxCol]),file = taxids_fileIn,row.names = FALSE,col.names = FALSE,quote = FALSE)
     
-        ##get taxonomy from taxids and format in 7 levels
-    cmd <- paste0("cat ",taxids_fileIn, " | taxonkit lineage --data-dir ", taxDir, " | taxonkit reformat --data-dir ",taxDir," | cut -f 1,3 > ",taxids_fileOut)
+    ## get taxonomy from taxids and format in 7 levels
+    ## Prefer taxonkit reformat2 (TaxonKit >= 0.19) to support NCBI's March 2025 rank changes
+    ## (domain / acellular root replacing superkingdom) while staying compatible with older dumps.
+    reformat2_ok <- system("taxonkit reformat2 -h >/dev/null 2>&1") == 0
+    if (reformat2_ok) {
+        cmd <- paste0(
+            "taxonkit reformat2 --data-dir ", shQuote(taxDir),
+            " -I 1 -f '{domain|acellular root|superkingdom};{phylum};{class};{order};{family};{genus};{species}' ",
+            shQuote(taxids_fileIn), " > ", shQuote(taxids_fileOut)
+        )
+    } else {
+        cmd <- paste0(
+            "cat ", shQuote(taxids_fileIn),
+            " | taxonkit lineage --data-dir ", shQuote(taxDir),
+            " | taxonkit reformat --data-dir ", shQuote(taxDir),
+            " | cut -f 1,3 > ", shQuote(taxids_fileOut)
+        )
+    }
     
-    system(cmd)
+    status <- system(cmd)
+    if (status != 0) {
+        perror(fatal=TRUE, "taxonkit failed with exit status ", status, " running: ", cmd)
+    }
     
     lineage<-as.data.frame(data.table::fread(file = taxids_fileOut,sep = "\t",header=FALSE))
     colnames(lineage)<-gsub("V1","taxids",colnames(lineage))
@@ -635,7 +654,10 @@ get.taxids.children <-function(taxids,taxonomy_data_dir=NULL){
     if (!is.null(taxonomy_data_dir)) {
         cmd <- paste0(cmd," ",taxonomy_data_dir)
     }
-    system(cmd)
+    status <- system(cmd)
+    if (status != 0) {
+        perror(fatal=TRUE, "taxonkit_children.sh failed with exit status ", status)
+    }
     ## 
     children<-data.table::fread(file = taxids_fileOut,header=FALSE,sep = "\t",quote="",data.table = F)
     children<-children[!is.na(children$V1),]

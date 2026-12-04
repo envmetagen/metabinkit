@@ -30,6 +30,17 @@ source(paste0(dir2script,"/../R/metabinkit.R"))
 default.taxonkit.db.dir <- paste0(dir2script,"/../db/")
 rm_predicted <- NULL
 
+required.pkgs <- c("optparse", "data.table", "stringr")
+missing.pkgs <- required.pkgs[!vapply(required.pkgs, requireNamespace, logical(1), quietly = TRUE)]
+if (length(missing.pkgs) > 0) {
+    perror(
+        fatal = TRUE,
+        "Missing required R package(s): ", paste(missing.pkgs, collapse = ", "), ".\n",
+        "Metabinkit dependencies do not appear to be installed or loaded.\n",
+        "Please run './install.sh -i <install_dir>' and 'source <install_dir>/metabinkit_env.sh' before running metabin."
+    )
+}
+
 library(optparse)
 ############################################################
 

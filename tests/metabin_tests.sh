@@ -29,6 +29,11 @@ must_fail "metabin -i '$TEST_FILES/in1.blast.tsv' --FamilyBL &> /dev/null"
 must_succeed "metabin --version"
 must_succeed "metabin -v"
 
+# Missing R dependencies must report a clear error instead of crashing with library() error
+if ! R_LIBS_USER=/nonexistent Rscript -e 'quit(status = !requireNamespace("optparse", quietly = TRUE))' 2>/dev/null; then
+    must_succeed 'out=$(R_LIBS_USER=/nonexistent metabin --version 2>&1); rc=$?; [ $rc -ne 0 ] && echo "$out" | grep -q "Missing required R package(s):"'
+fi
+
 printf "woodiana\nelongatulus\n" > list1.lst
 
 rm -f .metabin.test.out.*

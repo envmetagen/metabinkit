@@ -83,6 +83,14 @@ rm -f .metabin.test.out.*
 must_succeed "metabin -i '$TEST_FILES/in5.blast.tsv' -o .metabin.test.out -S 98 -G 95 -F 92 -A 80 --sp_discard_mt2w --TopSpecies 1 --rm_predicted saccver"
 must_succeed 'awk -F"\t" "\$1 == \"q_lca\" { if (\$3 == \"NA\" || \$3 == \"\" || \$10 != \"mbk:nb-lca\") exit 1 }" .metabin.test.out.tsv'
 
+# Species-level filters (--sp_discard_sp/mt2w/num) must NOT drop queries from G/F/HTF/unbinned output
+rm -f .metabin.test.out.*
+must_succeed "metabin -i '$TEST_FILES/in6_sp_filter.blast.tsv' -o .metabin.test.out -S 98 -G 95 -F 92 -A 70 --sp_discard_sp --sp_discard_mt2w --sp_discard_num"
+must_succeed '[ $(tail -n +2 .metabin.test.out.tsv | wc -l) -eq 5 ]'
+must_succeed 'grep -qE "^ASV_2[[:space:]].*Eukaryota" .metabin.test.out.tsv'
+must_succeed 'grep -qE "^ASV_3[[:space:]].*Eukaryota[[:space:]]+Annelida[[:space:]]+Polychaeta" .metabin.test.out.tsv'
+must_succeed 'grep -qE "^ASV_1[[:space:]].*Eukaryota[[:space:]]+Annelida[[:space:]]+Polychaeta" .metabin.test.out.tsv'
+
 #############################
 ## blacklisting (exercises taxonkit_children.sh)
 # familiesBL: Bivalvia (non-integer text file must fail)

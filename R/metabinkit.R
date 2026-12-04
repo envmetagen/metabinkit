@@ -56,6 +56,19 @@ grep.filter <- function(re,df,lookup.column="S",invert=FALSE,...) {
     res$df <- df
     return(res)
 }
+
+mark.filter <- function(re,df,lookup.column="S",mark="mbk:flt-S",invert=FALSE,...) {
+    res <- list(df=df,nremoved=0L)
+    if (nrow(df) == 0) return(res)
+    already.marked <- grepl("^mbk:", df[,lookup.column])
+    tomark <- grep(re,df[,lookup.column],ignore.case = TRUE,invert=invert,...)
+    tomark <- tomark[!already.marked[tomark]]
+    if (length(tomark)>0)
+        df[tomark,lookup.column] <- mark
+    res$nremoved <- length(tomark)
+    res$df <- df
+    return(res)
+}
 set_within_limit <- function(v,min,max) {
     return(min(max(v,min),max))
 }
@@ -230,11 +243,11 @@ metabin <- function(ifile,
     ## blacklists
     btab<-apply.blacklists(btab,blacklists.children,level="S",mark.bl="mbk:bl-S")
     
-    ## multiple filters at species level
+    ## multiple filters at species level (mark S only so hits remain available for G/F/HTF binning)
     stats$species.level.sp.filter <- 0L
     if(sp.consider.sp==FALSE){
         pinfo(verbose=!quiet,"Not considering species with 'sp.'")
-        res <- grep.filter(" sp\\.",df=btab)
+        res <- mark.filter(" sp\\.",df=btab)
         btab <- res$df
         stats$species.level.sp.filter <- res$nremoved
     }
@@ -242,7 +255,7 @@ metabin <- function(ifile,
     stats$species.level.mt2w.filter <- 0L
     if(sp.consider.mt2w==FALSE){
         pinfo(verbose=!quiet,"Not considering species with more than two words")
-        res <- grep.filter("[^\\s]+\\s+[^\\s]+\\s+[^\\s].*",df=btab,perl=TRUE,invert=FALSE)
+        res <- mark.filter("[^\\s]+\\s+[^\\s]+\\s+[^\\s].*",df=btab,perl=TRUE,invert=FALSE)
         btab <- res$df
         stats$species.level.mt2w.filter <- res$nremoved
     }
@@ -250,7 +263,7 @@ metabin <- function(ifile,
     stats$species.level.numbers.filter <- 0L
     if(sp.consider.numbers==FALSE){
         pinfo(verbose=!quiet,"Not considering species with numbers")
-        res <- grep.filter("\\d",df=btab,perl=TRUE,invert=FALSE)
+        res <- mark.filter("\\d",df=btab,perl=TRUE,invert=FALSE)
         btab <- res$df
         stats$species.level.numbers.filter <- res$nremoved
         rm(res)
@@ -261,14 +274,14 @@ metabin <- function(ifile,
     if ( !is.null(species.neg) ) {
         pinfo(verbose=!quiet,"Not considering species with ",paste(species.neg,sep=","))
         for ( f in species.neg ) {
-            res <- grep.filter(f,df=btab,perl=TRUE,invert=FALSE)
+            res <- mark.filter(f,df=btab,perl=TRUE,invert=FALSE)
             btab <- res$df
             stats$species.neg.filter=res$nremoved+stats$species.neg.filter
         }
     }
 
     
-    btab.sp<-btab[grep("(unknown|mbk:bl-)",btab$S,perl=TRUE,invert=TRUE),,drop=FALSE]
+    btab.sp<-btab[grep("(unknown|mbk:bl-|mbk:flt-|mbk:tnf)",btab$S,perl=TRUE,invert=TRUE),,drop=FALSE]
     bres <- binAtLevel(btab,btab.l=btab.sp,"S",min_pident=spident,top=topS,quiet=quiet,expected.tax.cols=expected.tax.cols)
     binned.sp <- bres$binned
     stats$binned.species.level <- bres$nbinned
@@ -284,7 +297,7 @@ metabin <- function(ifile,
     ##can have g=unknown and s=unknown (e.g. Ranidae), these should be removed
     ##can have g=known and s=unknown (e.g. Leiopelma), these should be kept
     btab<-apply.blacklists(btab,blacklists.children,level="G",mark.bl="mbk:bl-G")    
-    btab.g<-btab[grep("(unknown|mbk:bl-)",btab$G,perl=TRUE,invert=TRUE),,drop=FALSE]
+    btab.g<-btab[grep("(unknown|mbk:bl-|mbk:tnf)",btab$G,perl=TRUE,invert=TRUE),,drop=FALSE]
     bres <- binAtLevel(btab,btab.l=btab.g,"G",min_pident=gpident,top=topG,quiet=quiet,expected.tax.cols=expected.tax.cols)
     binned.g <- bres$binned
     stats$binned.genus.level <- bres$nbinned
@@ -308,7 +321,7 @@ metabin <- function(ifile,
 
     ## Bastian: not sure if the following conditions are correct
     btab<-apply.blacklists(btab,blacklists.children,level="F",mark.bl="mbk:bl-F")
-    btab.f<-btab[grep("(unknown|mbk:bl-)",btab$F,perl=TRUE,invert=TRUE),,drop=FALSE]
+    btab.f<-btab[grep("(unknown|mbk:bl-|mbk:tnf)",btab$F,perl=TRUE,invert=TRUE),,drop=FALSE]
     bres <- binAtLevel(btab,btab.l=btab.f,"F",min_pident=fpident,top=topF,quiet=quiet,expected.tax.cols=expected.tax.cols)
     binned.f <- bres$binned
     stats$binned.family.level <- bres$nbinned
@@ -320,7 +333,7 @@ metabin <- function(ifile,
     ##################################################################
     ##higher-than-family-level assignments
     pinfo(verbose=!quiet,"binning at higher-than-family level")
-    btab.htf<-btab[btab$K!="unknown",,drop=FALSE] 
+    btab.htf<-btab[grep("(unknown|mbk:bl-|mbk:tnf)",btab$K,perl=TRUE,invert=TRUE),,drop=FALSE] 
     #think O makes more sense here, and is lca being reversed?
     bres <- binAtLevel(btab,btab.l=btab.htf,c("O","C","P","K"),min_pident=abspident,top=topAbs,quiet=quiet,expected.tax.cols=expected.tax.cols)
     binned.htf <- bres$binned
@@ -396,6 +409,7 @@ metabin <- function(ifile,
     pinfo(verbose=!quiet,"
 Note: By default, if a taxon cannot be assigned at a given taxonomic level the following codes are used to explain the motive:
 - mbk:bl-S,mbk:bl-G,mbk:bl-F - taxid blacklisted at species, genus or family (respectively)
+- mbk:flt-S - species name filtered out at species level (e.g. sp., >2 words, numbers, or negative filter)
 - mbk:nb-thr - pident was below the threshold
 - mbk:nb-lca - the lowest common ancestor was above this taxonomic level
 - mbk:tnf - the taxid was not found in the taxonomy database
